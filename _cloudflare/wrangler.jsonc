@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pyke-portfolio",
+  "main": "src/index.tsx",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "public" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "portfolio",
+      // `npx wrangler d1 create portfolio` 가 알려 주는 ID로 바꾸세요.
+      "database_id": "4741b297-0777-4e1a-bbc3-69a83c95bedd",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "portfolio-media" }],
+  "vars": {
+    // Cloudflare Access 값. 비어 있으면 관리 페이지는 아무도 들어갈 수 없습니다.
+    "ACCESS_TEAM_DOMAIN": "https://pyke-lee.cloudflareaccess.com",
+    "ACCESS_AUD": "30f585934163ef321c40e8401018dd3810a5e18409911451660afc5d10dba28c",
+    // 관리 페이지는 이 주소에서만 열립니다. routes에도 같은 주소가 있어야 합니다.
+    "ADMIN_HOST": "admin.pyke.kr",
+    "SITE_URL": "https://pyke.kr/"
+  },
+  "routes": [
+    { "pattern": "pyke.kr", "custom_domain": true },
+    { "pattern": "admin.pyke.kr", "custom_domain": true },
+    { "pattern": "www.pyke.kr/*", "zone_name": "pyke.kr" }
+  ],
+  // pyke.kr 말고 workers.dev 주소로는 열리지 않게 합니다.
+  "workers_dev": false,
+  "preview_urls": false
+}

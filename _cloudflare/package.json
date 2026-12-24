@@ -1,0 +1,27 @@
+{
+  "name": "pyke-portfolio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "check": "wrangler types && tsc",
+    "test": "vitest run",
+    "seed": "tsx scripts/build-seed.ts",
+    "setup:local": "node scripts/setup.mjs --local",
+    "setup:remote": "node scripts/setup.mjs --remote",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "hono": "^5.0.5",
+    "jose": "^6.3.1",
+    "marked": "^18.4.4",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

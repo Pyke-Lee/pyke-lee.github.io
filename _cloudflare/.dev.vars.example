@@ -1,0 +1,4 @@
+# 내 PC에서 `npm run dev`로 볼 때만 쓰는 로그인 대체값입니다. 이 파일을 .dev.vars로 복사하세요.
+DEV_ADMIN_EMAIL=local@example.com
+# 내 PC에서는 주소를 나누지 않고 /admin/으로 엽니다.
+ADMIN_HOST=
