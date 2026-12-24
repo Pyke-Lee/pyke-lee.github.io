@@ -8,6 +8,12 @@ const saveButton = form.querySelector('[type=submit]');
 const preview = $('preview');
 
 const { meta } = state;
+// 영상을 하나만 적던 예전 형식도 같은 입력칸에서 고치도록 목록으로 옮깁니다.
+for (const video of meta.videos ?? []) {
+  if (!video.youtube) continue;
+  video.clips = [{ youtube: video.youtube }, ...(video.clips ?? [])];
+  delete video.youtube;
+}
 let bodyMode = 'blocks';
 let markdown = '';
 let blocks = parseBody(state.body);
@@ -241,14 +247,14 @@ const FIELDS = {
   },
   copyright: { label: '저작권', kind: 'rows', columns: PERSON, roster: true },
   videos: {
-    label: '영상',
+    label: '회차',
     kind: 'rows',
     columns: [
-      { key: 'title', label: '제목' },
       { key: 'date', label: '날짜' },
-      { key: 'youtube', label: '유튜브 주소', clean: youtubeId },
+      { key: 'title', label: '회차 제목' },
       { key: 'member', label: '멤버' },
       { key: 'desc', label: '설명', wide: true },
+      { key: 'clips', label: '영상 (두 개 이상이면 옆으로 넘겨 봅니다)', kind: 'clips', wide: true },
     ],
   },
   history: { label: '이력', kind: 'rows', columns: [{ key: 'date', label: '날짜' }, { key: 'text', label: '내용' }] },
@@ -359,7 +365,35 @@ function avatarInput(row, column) {
 
 const splitRoles = (role) => (role ?? '').split(',').map((part) => part.trim()).filter(Boolean);
 
+const CLIP = [
+  { key: 'youtube', label: '유튜브 주소', hint: '영상 주소를 붙여 넣으세요', clean: youtubeId },
+  { key: 'name', label: '누구의 영상', hint: '비워도 됩니다', list: 'people' },
+  { key: 'title', label: '영상 제목', hint: '비워도 됩니다' },
+];
+
+/** 한 회차에 영상을 여러 개 넣는 칸 */
+function clipsInput(row, { key }) {
+  const box = h('div', { class: 'clips' });
+  const render = () => {
+    const clips = row[key] ?? [];
+    box.replaceChildren(
+      ...clips.map((clip, i) => h('div', { class: 'clip' },
+        h('div', { class: 'cells' }, CLIP.map((column) => h('label', { class: 'cell' }, column.label, textInput(clip, column)))),
+        h('div', { class: 'row-buttons' }, listButtons(clips, i, render, `영상 ${i + 1}번`)))),
+      h('button', { type: 'button', class: 'add', onclick: () => {
+        (row[key] ??= []).push({});
+        render();
+        changed();
+        box.querySelector('.clip:nth-last-child(2) input').focus();
+      } }, '+ 영상 추가'),
+    );
+  };
+  render();
+  return box;
+}
+
 function columnInput(row, column) {
+  if (column.kind === 'clips') return clipsInput(row, column);
   if (column.kind === 'tags') return tagInput(column, () => splitRoles(row[column.key]), (tags) => { row[column.key] = tags.join(', '); });
   if (column.kind === 'avatar') return avatarInput(row, column);
   return textInput(row, column);

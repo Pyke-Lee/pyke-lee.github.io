@@ -1,11 +1,11 @@
 import { capitalize, parsePath } from "../categories.ts";
 import type { PageSummary } from "../db.ts";
-import type { Meta } from "../markdown.ts";
+import { clipsOf, type Meta } from "../markdown.ts";
 import { Layout, groupByCategory } from "./layout.tsx";
 
 function thumbnailOf({ thumbnail, youtube_id, videos }: Meta): string | undefined {
   if (thumbnail) return thumbnail;
-  const youtube = youtube_id ?? videos?.[0]?.youtube;
+  const youtube = youtube_id ?? clipsOf(videos?.[0] ?? {})[0]?.youtube;
   return youtube && `https://img.youtube.com/vi/${encodeURIComponent(youtube)}/mqdefault.jpg`;
 }
 

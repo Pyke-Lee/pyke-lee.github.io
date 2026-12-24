@@ -116,6 +116,8 @@ textarea.wrap { height: 68vh; white-space: pre-wrap; }
 .cells .wide { grid-column: 1 / -1; }
 .row:has(.wide) { align-items: start; }
 .row-buttons { display: flex; }
+.clips { display: grid; justify-items: start; gap: 6px; margin-top: 2px; }
+.clip { display: flex; gap: 4px; align-items: end; width: 100%; padding: 8px 4px 8px 10px; border-left: 3px solid var(--line); background: rgba(255,255,255,.5); }
 .icon {
   width: 30px; height: 34px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ink-light); font: inherit; cursor: pointer;
 }

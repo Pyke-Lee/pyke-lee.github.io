@@ -11,13 +11,27 @@ export interface Person {
   note?: string;
 }
 
+/** 한 회차에 딸린 영상 하나 */
+export interface Clip {
+  youtube: string;
+  title?: string;
+  /** 누구의 영상인지 */
+  name?: string;
+}
+
+/** 콘텐츠 한 회차. 영상이 하나면 `youtube`만 적고, 여러 개면 `clips`에 적습니다. */
 export interface Video {
   title?: string;
   date?: string;
   desc?: string;
   member?: string;
   youtube?: string;
+  clips?: Clip[];
 }
+
+/** 한 회차의 영상을 적은 방식과 관계없이 목록으로 돌려줍니다. */
+export const clipsOf = ({ youtube, title, clips = [] }: Video): Clip[] =>
+  youtube ? [{ youtube, title }, ...clips] : clips;
 
 /** 마크다운 맨 위 `---` 사이에 적는 정보 */
 export interface Meta {
@@ -74,10 +88,38 @@ const LABELS: Record<string, string> = {
   youtube_id: "유튜브 영상", period: "개발 기간", members: "인원", github: "소스코드", date: "기간", state: "상태",
   team: "제작", credits: "크레딧", link: "링크", copyright: "저작권", videos: "영상 목록", author: "이름", history: "이력",
 };
-const REQUIRED_LABELS = { name: "이름", text: "내용" };
+const REQUIRED_LABELS = { name: "이름", text: "내용", youtube: "유튜브 주소" };
 const nameOf = (key: string) => `${LABELS[key]}(\`${key}\`)`;
 
+/** 줄 안에 다시 목록을 적는 항목과, 그 목록의 필수 칸 */
+const NESTED_FIELDS: Record<string, { key: string; required: keyof typeof REQUIRED_LABELS }> = {
+  videos: { key: "clips", required: "youtube" },
+};
+
 const isScalar = (value: unknown) => ["string", "number", "boolean"].includes(typeof value);
+
+function readRows(
+  key: string,
+  value: unknown,
+  required: keyof typeof REQUIRED_LABELS | null,
+  nested?: (typeof NESTED_FIELDS)[string],
+): Record<string, unknown>[] {
+  if (!Array.isArray(value)) throw new SourceError(`${nameOf(key)} 항목은 \`- \`로 시작하는 목록으로 적어 주세요.`);
+  return value.map((item: unknown) => {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      throw new SourceError(`${nameOf(key)} 목록의 형식을 확인해 주세요.`);
+    }
+    const row: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(item)) {
+      if (v === null) continue;
+      if (k === nested?.key) row[k] = readRows(key, v, nested.required);
+      else if (isScalar(v)) row[k] = String(v);
+      else throw new SourceError(`${nameOf(key)} 목록의 형식을 확인해 주세요.`);
+    }
+    if (required && !row[required]) throw new SourceError(`${nameOf(key)}에 빠진 칸이 있습니다: ${REQUIRED_LABELS[required]}`);
+    return row;
+  });
+}
 
 function readMeta(yaml: string): Meta {
   let data: unknown;
@@ -112,19 +154,7 @@ function readMeta(yaml: string): Meta {
   for (const [key, required] of Object.entries(LIST_FIELDS)) {
     const value = input[key];
     if (value === undefined || value === null) continue;
-    if (!Array.isArray(value)) throw new SourceError(`${nameOf(key)} 항목은 \`- \`로 시작하는 목록으로 적어 주세요.`);
-    meta[key] = value.map((item: unknown) => {
-      if (typeof item !== "object" || item === null || Array.isArray(item)) {
-        throw new SourceError(`${nameOf(key)} 목록의 형식을 확인해 주세요.`);
-      }
-      const entries = Object.entries(item).filter(([, v]) => v !== null);
-      if (!entries.every(([, v]) => isScalar(v))) {
-        throw new SourceError(`${nameOf(key)} 목록의 형식을 확인해 주세요.`);
-      }
-      const row = Object.fromEntries(entries.map(([k, v]) => [k, String(v)]));
-      if (required && !row[required]) throw new SourceError(`${nameOf(key)}에 ${REQUIRED_LABELS[required]}이 빠진 줄이 있습니다.`);
-      return row;
-    });
+    meta[key] = readRows(key, value, required, NESTED_FIELDS[key]);
   }
 
   if (!meta.title) throw new SourceError("제목(`title`)을 적어 주세요.");
@@ -172,15 +202,21 @@ export function splitSource(source: string): { meta: Meta; body: string } {
 
 /** 입력칸의 값을 마크다운 원본으로 합칩니다. 비워 둔 칸은 빠집니다. 형식 검사는 읽을 때 합니다. */
 export function composeSource(meta: Record<string, unknown>, body: string): string {
-  const isFilled = (value: unknown) => value != null && String(value).trim() !== "";
-  const compactRow = (row: unknown) =>
-    typeof row === "object" && row !== null ? Object.fromEntries(Object.entries(row).filter(([, v]) => isFilled(v))) : row;
-  const entries = Object.entries(meta).flatMap(([key, value]) => {
-    if (!Array.isArray(value)) return isFilled(value) ? [[key, value]] : [];
-    const rows = value.map(compactRow).filter((row) => (typeof row === "object" ? Object.keys(row!).length > 0 : isFilled(row)));
-    return rows.length ? [[key, rows]] : [];
-  });
-  const yaml = entries.length ? stringify(Object.fromEntries(entries), { lineWidth: 0 }) : "";
+  /** 빈 값, 빈 줄, 빈 목록을 안쪽부터 걷어 냅니다. 남는 것이 없으면 undefined입니다. */
+  const compact = (value: unknown): unknown => {
+    if (value == null || typeof value !== "object") return value != null && String(value).trim() !== "" ? value : undefined;
+    if (Array.isArray(value)) {
+      const items = value.map(compact).filter((item) => item !== undefined);
+      return items.length ? items : undefined;
+    }
+    const entries = Object.entries(value).flatMap(([k, v]) => {
+      const kept = compact(v);
+      return kept === undefined ? [] : [[k, kept]];
+    });
+    return entries.length ? Object.fromEntries(entries) : undefined;
+  };
+  const filled = compact(meta);
+  const yaml = filled ? stringify(filled, { lineWidth: 0 }) : "";
   const text = body.replaceAll("\r\n", "\n").trim();
   return `---\n${yaml}---\n${text && `\n${text}\n`}`;
 }

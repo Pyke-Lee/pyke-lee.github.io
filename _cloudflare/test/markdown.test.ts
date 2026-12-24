@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SourceError, renderSource } from "../src/markdown.ts";
+import { SourceError, clipsOf, composeSource, renderSource } from "../src/markdown.ts";
 
 const render = (body: string) => renderSource(`---\ntitle: 제목\n---\n${body}`).html;
 
@@ -26,11 +26,19 @@ describe("renderSource", () => {
     expect(meta.videos).toEqual([{ date: "2026-06-11" }]);
   });
 
+  it("한 회차에 영상을 여러 개 적을 수 있다", () => {
+    const videos = [{ date: "2026-10-17", clips: [{ youtube: "aaa", name: "핑맨" }, { youtube: "bbb", title: "" }, {}] }];
+    const { meta } = renderSource(composeSource({ title: "제목", videos }, ""));
+    expect(meta.videos).toEqual([{ date: "2026-10-17", clips: [{ youtube: "aaa", name: "핑맨" }, { youtube: "bbb" }] }]);
+    expect(clipsOf({ youtube: "ccc" })).toEqual([{ youtube: "ccc", title: undefined }]);
+  });
+
   it.each([
     ["정보 영역 없음", "본문만"],
     ["제목 없음", "---\nsubtitle: a\n---\n"],
     ["오타가 난 항목", "---\ntitle: a\nsubtitel: b\n---\n"],
     ["목록이 아닌 team", "---\ntitle: a\nteam: 1인\n---\n"],
+    ["주소가 빠진 영상", "---\ntitle: a\nvideos:\n  - clips:\n      - title: b\n---\n"],
     ["깨진 YAML", "---\ntitle: [a\n---\n"],
   ])("%s이면 이유를 알려 준다", (_, source) => {
     expect(() => renderSource(source)).toThrow(SourceError);

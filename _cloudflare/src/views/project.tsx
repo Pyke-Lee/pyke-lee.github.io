@@ -1,7 +1,7 @@
 import type { Child } from "hono/jsx";
 import { raw } from "hono/html";
 import type { PageSummary } from "../db.ts";
-import type { Meta, Person } from "../markdown.ts";
+import { type Clip, clipsOf, type Meta, type Person, type Video } from "../markdown.ts";
 import { Layout } from "./layout.tsx";
 
 const MetaItem = ({ label, children }: { label: string; children?: Child }) => (
@@ -101,6 +101,44 @@ function MetaTable({ meta }: { meta: Meta }) {
   );
 }
 
+/** 누르기 전에는 썸네일만 보여 줍니다. 유튜브 창 위에서는 손가락으로 밀어도 넘어가지 않기 때문입니다. */
+const Carousel = ({ clips, label }: { clips: Clip[]; label: string }) => (
+  <div class="carousel" role="group" aria-label={label}>
+    <ul class="carousel-track" tabindex={0} aria-label="영상 목록">
+      {clips.map(({ youtube, title, name }, i) => {
+        const caption = [name, title].filter(Boolean).join(" · ") || `영상 ${i + 1}`;
+        return (
+          <li class="carousel-slide">
+            <a class="video-cover" href={`https://www.youtube.com/watch?v=${encodeURIComponent(youtube)}`} target="_blank" rel="noopener" data-youtube={youtube} data-title={caption} aria-label={`${caption} 재생`}>
+              <img src={`https://img.youtube.com/vi/${encodeURIComponent(youtube)}/hqdefault.jpg`} alt="" loading="lazy" />
+              <span class="video-play" aria-hidden="true"></span>
+            </a>
+            <p class="carousel-caption">{name && <strong>{name}</strong>}{title ?? (name ? "" : caption)}</p>
+          </li>
+        );
+      })}
+    </ul>
+    <div class="carousel-nav" hidden>
+      <button type="button" data-step="-1" aria-label="이전 영상">‹</button>
+      <span class="carousel-count" aria-live="polite">1 / {clips.length}</span>
+      <button type="button" data-step="1" aria-label="다음 영상">›</button>
+    </div>
+  </div>
+);
+
+function VideoClips({ video }: { video: Video }) {
+  const clips = clipsOf(video);
+  if (clips.length > 1) return <Carousel clips={clips} label={`${video.date ?? video.title ?? ""} 영상 ${clips.length}개`.trim()} />;
+  const [clip] = clips;
+  return clip ? <Youtube id={clip.youtube} title={clip.title ?? video.title ?? "영상"} /> : null;
+}
+
+/** 영상이 하나뿐인 회차는 그 영상의 제목을 회차 정보에 함께 보여 줍니다. */
+function titleOf(video: Video): string | undefined {
+  const [clip, ...rest] = clipsOf(video);
+  return video.title ?? (rest.length ? undefined : clip?.title);
+}
+
 const Videos = ({ videos }: { videos: NonNullable<Meta["videos"]> }) => (
   <>
     <hr class="video-divider" />
@@ -109,11 +147,11 @@ const Videos = ({ videos }: { videos: NonNullable<Meta["videos"]> }) => (
         <div class="video-item">
           <div class="project-meta">
             {video.date && <MetaItem label="기간">{video.date}</MetaItem>}
-            {video.title && <MetaItem label="제목">{video.title}</MetaItem>}
+            {titleOf(video) && <MetaItem label="제목">{titleOf(video)}</MetaItem>}
             {video.desc && <MetaItem label="설명">{video.desc}</MetaItem>}
             {video.member && <MetaItem label="멤버">{video.member}</MetaItem>}
           </div>
-          {video.youtube && <Youtube id={video.youtube} title={video.title ?? "영상"} />}
+          <VideoClips video={video} />
         </div>
       ))}
     </div>
@@ -142,6 +180,7 @@ export function ProjectPage({ path, meta, html, pages, preview }: ProjectProps) 
         <div class="project-body">{raw(html)}</div>
         {meta.videos && meta.videos.length > 0 && <Videos videos={meta.videos} />}
       </article>
+      {meta.videos?.some((video) => clipsOf(video).length > 1) && <script src="/assets/carousel.js" defer></script>}
       {html.includes("<pre>") && (
         <>
           <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@catppuccin/highlightjs@1.0.1/css/catppuccin-latte.min.css" />
